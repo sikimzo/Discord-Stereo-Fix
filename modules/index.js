@@ -1,12 +1,16 @@
-// made by sikimzo
 "use strict";
-const VoiceEngine = require('./discord_voice.node');
 const fs = require('fs');
 const os = require('os');
 const process = require('process');
 const path = require('path');
 const discordNative = globalThis.window?.DiscordNative;
 const isElectronRenderer = discordNative != null && discordNative.isRenderer;
+const RUN_MEDIA_HOST = false;
+const VoiceEngine = RUN_MEDIA_HOST
+    ?
+        require('./MediaHost').default
+    :
+        require('./discord_voice.node');
 const appSettings = isElectronRenderer ? discordNative.settings : global.appSettings;
 const features = isElectronRenderer ? discordNative.features : global.features;
 const mainArgv = isElectronRenderer ? discordNative.processUtils.getMainArgvSync() : [];
@@ -46,7 +50,7 @@ const offloadAdmControls = appSettings ? appSettings.getSync('offloadAdmControls
 const debugLogging = appSettings ? appSettings.getSync('debugLogging', true) : true;
 const maxLogBytesRaw = appSettings ? appSettings.getSync('maxLogBytes', 5000000) : 5000000;
 const maxLogBytes = Number.isFinite(maxLogBytesRaw) && maxLogBytesRaw > 0 ? Math.min(Math.trunc(maxLogBytesRaw), 0xffffffff) : 5000000;
-const asyncVideoInputDeviceInit = appSettings ? appSettings.getSync('asyncVideoInputDeviceInit', false) : false;
+const asyncVideoInputDeviceInit = process.platform === 'win32';
 function versionGreaterThanOrEqual(v1, v2) {
     const v1parts = v1.split('.').map(Number);
     const v2parts = v2.split('.').map(Number);
@@ -118,13 +122,13 @@ const useFilesForFakeAudioCapture = argv['use-files-for-fake-audio-capture'];
 function bindConnectionInstance(instance) {
     return {
         destroy: () => instance.destroy(),
-	// sikimzo made this
+	// sikimzo made this // if you dont know what these are, dont touch them.
         setTransportOptions: (options) => {
         if (options.audioEncoder) {
             Object.assign(options.audioEncoder, {
             channels: 2,  // stereo       (options: mono = 1, stereo = 2)
-            rate: 48000,  // sample rate  (options: 8000, 16000, 32000, 44100, 48000)
-            freq: 248000, // frequency    (options: 512000, 256000, 128000, 64000)
+            rate: 48000,  // sample rate  (cannot be changed, cuz the node itself has been patched for 48k.)
+            freq: 248000, // frequency    (maximum: 248000)
             pacsize: 960  // packet size  (options: 120, 240, 480, 960, 1920, 2880)
             })
         }
@@ -138,7 +142,7 @@ function bindConnectionInstance(instance) {
         }
 
         if (options.encodingVoiceBitRate) {
-            options.encodingVoiceBitRate = 248000
+            options.encodingVoiceBitRate = 248000 // bitrate (maximum: 248000)
         }
 
         return instance.setTransportOptions(options)
@@ -149,13 +153,12 @@ function bindConnectionInstance(instance) {
         destroyUser: (userId) => instance.destroyUser(userId),
         prepareSecureFramesTransition: (transitionId, version, callback) => instance.prepareSecureFramesTransition(transitionId, version, callback),
         prepareSecureFramesEpoch: (epoch, version, groupId) => instance.prepareSecureFramesEpoch(epoch, version, groupId),
-        executeSecureFramesTransition: (transitionId) => instance.executeSecureFramesTransition(transitionId),
+        executeSecureFramesTransition: (transitionId, callback) => instance.executeSecureFramesTransition(transitionId, callback),
         updateMLSExternalSender: (externalSenderPackage) => instance.updateMLSExternalSender(externalSenderPackage),
         getMLSKeyPackage: (callback) => instance.getMLSKeyPackage(callback),
         processMLSProposals: (message, callback) => instance.processMLSProposals(message, callback),
         prepareMLSCommitTransition: (transitionId, commit, callback) => instance.prepareMLSCommitTransition(transitionId, commit, callback),
         processMLSWelcome: (transitionId, welcome, callback) => instance.processMLSWelcome(transitionId, welcome, callback),
-        getMLSPairwiseFingerprint: (version, userId, callback) => instance.getMLSPairwiseFingerprint(version, userId, callback),
         setOnMLSFailureCallback: (callback) => instance.setOnMLSFailureCallback(callback),
         setSecureFramesStateUpdateCallback: (callback) => instance.setSecureFramesStateUpdateCallback(callback),
         setLocalVolume: (userId, volume) => instance.setLocalVolume(userId, volume),
@@ -166,6 +169,7 @@ function bindConnectionInstance(instance) {
         setOnConnectionFailedCallback: (callback) => instance.setOnConnectionFailedCallback(callback),
         setLocalPan: (userId, left, right) => instance.setLocalPan(userId, left, right),
         setDisableLocalVideo: (userId, disabled) => instance.setDisableLocalVideo(userId, disabled),
+        setAvSyncEnabled: (userId, enabled) => instance.setAvSyncEnabled(userId, enabled),
         setMinimumOutputDelay: (delay) => instance.setMinimumOutputDelay(delay),
         getEncryptionModes: (callback) => instance.getEncryptionModes(callback),
         configureConnectionRetries: (baseDelay, maxDelay, maxAttempts) => instance.configureConnectionRetries(baseDelay, maxDelay, maxAttempts),
@@ -212,10 +216,19 @@ VoiceEngine.createTransport = VoiceEngine._createTransport;
 if (isElectronRenderer) {
     VoiceEngine.setImageDataAllocator((width, height) => new globalThis.window.ImageData(width, height));
 }
-VoiceEngine.createVoiceConnectionWithOptions = function (userId, connectionOptions, onConnectCallback) {
-    const instance = new VoiceEngine.VoiceConnection(userId, connectionOptions, onConnectCallback);
-    return bindConnectionInstance(instance);
-};
+if (RUN_MEDIA_HOST) {
+    const createVoiceRaw = VoiceEngine.createVoiceConnectionWithOptions;
+    VoiceEngine.createVoiceConnectionWithOptions = function (userId, connectionOptions, onConnectCallback) {
+        const instance = createVoiceRaw(userId, connectionOptions, onConnectCallback);
+        return bindConnectionInstance(instance);
+    };
+}
+else {
+    VoiceEngine.createVoiceConnectionWithOptions = function (userId, connectionOptions, onConnectCallback) {
+        const instance = new VoiceEngine.VoiceConnection(userId, connectionOptions, onConnectCallback);
+        return bindConnectionInstance(instance);
+    };
+}
 VoiceEngine.createOwnStreamConnectionWithOptions = VoiceEngine.createVoiceConnectionWithOptions;
 VoiceEngine.createReplayConnection = function (audioEngineId, callback, replayLog) {
     if (replayLog == null) {
@@ -249,9 +262,6 @@ VoiceEngine.queueAudioSubsystem = function (subsystem) {
 };
 VoiceEngine.setOffloadAdmControls = function (doOffload) {
     appSettings.set('offloadAdmControls', doOffload);
-};
-VoiceEngine.setAsyncVideoInputDeviceInitSetting = function (enable) {
-    appSettings.set('asyncVideoInputDeviceInit', enable);
 };
 VoiceEngine.setDebugLogging = function (enable) {
     if (appSettings == null) {
@@ -369,7 +379,6 @@ function log(level, message) {
     consoleLogFn(message);
     VoiceEngine.consoleLog(level, message);
 }
-console.log(`Initializing voice engine with audio subsystem: ${audioSubsystem}`);
 VoiceEngine.platform = process.platform;
 VoiceEngine.initialize({
     audioSubsystem,
@@ -388,6 +397,23 @@ VoiceEngine.setupKrispPath = function () {
     const krispPath = discordNative?.nativeModules?.getModulePath('discord_krisp');
     if (krispPath != null) {
         VoiceEngine.setKrispPath(krispPath);
+    }
+};
+VoiceEngine.getSpatialAudioHrtfFiles = function () {
+    if (dataDirectory == null) {
+        return { directory: null, files: [] };
+    }
+    try {
+        const files = fs
+            .readdirSync(dataDirectory, { withFileTypes: true })
+            .filter((entry) => entry.isFile() && entry.name.endsWith('.sofa'))
+            .map((entry) => entry.name)
+            .sort();
+        return { directory: dataDirectory, files };
+    }
+    catch (e) {
+        console.warn("Couldn't list HRTF files in ", dataDirectory, ':', e);
+        return { directory: dataDirectory, files: [] };
     }
 };
 VoiceEngine.setupMLPath = function () {
@@ -415,7 +441,7 @@ features.declareSupported('first_frame_callback');
 features.declareSupported('remote_user_multi_stream');
 features.declareSupported('go_live_hardware');
 features.declareSupported('bandwidth_estimation_experiments');
-features.declareSupported('mls_pairwise_fingerprints');
+features.declareSupported('dave_pairwise_fingerprint');
 features.declareSupported('soundshare');
 features.declareSupported('screen_soundshare');
 features.declareSupported('offload_adm_controls');
@@ -425,6 +451,8 @@ features.declareSupported('async_video_input_device_init');
 features.declareSupported('port_aware_latency_testing');
 features.declareSupported('krisp_native_error');
 features.declareSupported('udp_endpoint_update');
+features.declareSupported('activity_capture');
+features.declareSupported('secure_frames_execute_callback');
 if (VoiceEngine.isSpatialAudioEnabled()) {
     features.declareSupported('spatial_audio');
 }
@@ -460,8 +488,7 @@ if (process.platform === 'linux') {
 if (process.platform === 'win32'
     || process.platform === 'linux'
     || (process.platform === 'darwin' && versionGreaterThanOrEqual(os.release(), '16.0.0'))) {
-    features.declareSupported('mediapipe');
-    features.declareSupported('mediapipe_animated');
+    features.declareSupported('video_background_filter');
 }
 if (process.platform === 'win32' || process.platform === 'darwin' || process.platform === 'linux') {
     features.declareSupported('image_quality_measurement');
@@ -483,5 +510,7 @@ if (process.platform === 'win32') {
     features.declareSupported('clips');
     features.declareSupported('clips_thumbnail');
     features.declareSupported('clips_recording_ready_events');
+    features.declareSupported('unified_capture_broker');
+    features.declareSupported('conjure_snapshot');
 }
 module.exports = VoiceEngine;
