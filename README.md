@@ -4,7 +4,7 @@ A stereo installer for Discord. It replaces the Discord voice module with a patc
 module, so voice chat runs in true stereo at a higher bitrate, with the low-pass and
 high-pass filters removed.
 
-Installer version: **4.0.0**
+Installer version: **4.1.0**
 made by **sikimzo (0xp5)** - https://github.com/sikimzo/Discord-Stereo-Fix
 
 ---
@@ -68,7 +68,7 @@ What the installer adds on top of the patch:
 
 ```
   ╔═══════════════════════════════════════════════════════════
-  ║  DISCORD STEREO FIX   installer v4.0.0
+  ║  DISCORD STEREO FIX   installer v4.1.0
   ║  stereo - 248 kbps - clean full-band voice
   ╚═══════════════════════════════════════════════════════════
   Discord is not running.
@@ -133,7 +133,7 @@ Exit codes: `0` success, `1` a step failed, `2` bad arguments.
 The installer changes one folder per Discord app version:
 
 ```
-%LOCALAPPDATA%\Discord\app-1.0.9273\modules\discord_voice-1\discord_voice
+%LOCALAPPDATA%\Discord\app-1.0.9275\modules\discord_voice-1\discord_voice
 %LOCALAPPDATA%\DiscordPTB\app-1.0.1239\modules\discord_voice-1\discord_voice
 %LOCALAPPDATA%\DiscordCanary\app-1.0.XXXX\modules\discord_voice-1\discord_voice
 ```

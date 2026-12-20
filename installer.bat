@@ -1,15 +1,15 @@
 @echo off
 chcp 65001 >nul 2>&1
 setlocal EnableExtensions EnableDelayedExpansion
-title Discord Stereo Fix - Installer v4.0.0
+title Discord Stereo Fix - Installer v4.1.0
 
 :: ============================================================
 ::  Discord Stereo Fix - Installer
 ::  Author of the module: sikimzo (0xp5)
-::  This installer: rewritten v4.0.0
+::  This installer: rewritten v4.1.0
 :: ============================================================
 
-set "CURRENT_VERSION=4.0.0"
+set "CURRENT_VERSION=4.1.0"
 set "MARKER=.sikimzo-stereo"
 set "SILENT=0"
 set "YES=0"
